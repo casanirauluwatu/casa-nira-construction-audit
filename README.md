@@ -94,6 +94,14 @@ With All units, only units whose three boxes are still empty are filled. With on
 unit, the page asks before it replaces what is already there. Claude then merges
 similar lines and drops people and vendor names when Send runs.
 
+### Photo descriptions from WhatsApp captions
+
+The daily photo feed (`daily-labour.gs`, v6-photo-desc) returns each Drive
+file's **description** as `desc`. The WA → Drive automation writes the
+WhatsApp caption into that description. The Client Report uses it as the photo
+note unless one was typed on the device (an emptied box stays empty), so Send
+receives the team's own description.
+
 ## Variables
 
 | Variable | Required | Meaning |

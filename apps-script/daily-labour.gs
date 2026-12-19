@@ -68,10 +68,10 @@ var MAX_SCAN_ROWS = 420;  // rows pulled per read; blocks end ~320
 var BLOCK_TAIL = 20;      // if a block starts this close to the window end, re-read wider
 var CACHE_SEC = 21600;    // 6h — matches the dashboard's edge cache
 var EMPTY_CACHE_SEC = 600;// 10min while the requested day still has no numbers
-var CACHE_VER = 'v5';     // bump to invalidate every cached entry
+var CACHE_VER = 'v6';     // bump to invalidate every cached entry
 // Shown in every response as `scriptVersion`, so you can tell at a glance which
 // code the /exec URL is actually serving after a re-deploy.
-var SCRIPT_VERSION = 'v5-photo-ttl';
+var SCRIPT_VERSION = 'v6-photo-desc';
 var MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
                  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -484,7 +484,11 @@ var MAX_PER_UNIT = 12;         // cards show a handful; keep the payload small
 // "Infra" holds both Infrastruktur and Fabrikasi work.
 var FOLDER_ALIAS = { Infrastruktur: 'Infra', Fabrikasi: 'Infra' };
 
-/** `photos=YYYY-MM-DD` -> { date, photos: {unit: [{id,name}]}, ... } */
+/**
+ * `photos=YYYY-MM-DD` -> { date, photos: {unit: [{id,name,desc}]}, ... }
+ * desc is the Drive file description: the WA → Drive automation writes the
+ * WhatsApp caption there, and the Client Report uses it as the photo note.
+ */
 function photosFor(dateParam) {
   var want = parseYMD(dateParam);
   if (!want) throw new Error('bad date "' + dateParam + '" — use YYYY-MM-DD');
@@ -512,7 +516,9 @@ function photosFor(dateParam) {
   files.forEach(function (f) {
     var unit = unitOfDay[(f.parents || [])[0]];
     if (!unit) return;
-    (photos[unit] = photos[unit] || []).push({ id: f.id, name: f.name, mime: f.mimeType });
+    var ph = { id: f.id, name: f.name, mime: f.mimeType };
+    if (f.description) ph.desc = String(f.description).slice(0, 500);
+    (photos[unit] = photos[unit] || []).push(ph);
   });
   Object.keys(photos).forEach(function (u) {
     photos[u].sort(function (a, b) { return a.name < b.name ? -1 : 1; });
@@ -555,7 +561,7 @@ function listChildren_(parentClause, opt) {
   do {
     var r = driveList_({
       q: q.join(' and '),
-      fields: 'nextPageToken, files(id,name,mimeType,parents)',
+      fields: 'nextPageToken, files(id,name,mimeType,parents' + (opt.images ? ',description' : '') + ')',
       pageSize: 1000,
       pageToken: token || undefined,
       supportsAllDrives: true,
