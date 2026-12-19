@@ -219,6 +219,14 @@
   .kph.off figcaption{text-decoration:line-through;}
   .khl.k3{grid-template-columns:repeat(3,minmax(0,1fr));}
   .khl [data-ck]{white-space:pre-line;}
+  .kunit .khlwrap{margin:0 0 10px;}
+  .kust{font:600 10.5px ui-monospace,Menlo,monospace;color:var(--muted);}
+  .kust.ok{color:var(--green);} .kust.part{color:var(--amber);}
+  .kdir{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;}
+  .kpv-st{margin-left:auto;font:600 10.5px ui-monospace,Menlo,monospace;color:var(--muted);}
+  .kpv-st a{color:var(--olive);}
+  .kpv-st.err{color:var(--red);}
+  #kpreview .krep + .krep{margin-top:14px;}
   button.ksend{background:var(--olive);border-color:var(--olive);color:#fff;}
   button.ksend:disabled{opacity:.6;cursor:wait;}
   /* Send preview: the English report as the owner will get it (B3 layout). */
@@ -431,6 +439,7 @@
     .kmk{border-width:1.5px;box-shadow:none;}
     .kmk .ktg{font-size:5.8pt;padding:1px 4px;max-width:100%;}
     .kmk .kbx,.kmk .krs{display:none!important;}
+    .kust,.kpv-st{display:none!important;}
   }
 </style>
 </head>
@@ -550,6 +559,7 @@
       <div class="kareas" id="kAreas"></div>
       <button type="button" class="refresh kexp" id="kPrint">Print for Owner</button>
       <button type="button" class="refresh kexp ksend" id="kSend" title="Satu unit: catatan Bahasa Indonesia dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive">Send ✦</button>
+      <label class="kdir" title="Setelah Claude selesai, PDF langsung disimpan ke Drive tanpa berhenti di preview"><input type="checkbox" id="kDirect"> Langsung simpan</label>
       <button type="button" class="print kexp" id="kBatch" title="One PDF per unit — last 7 days ending on the picked date, Highlights/Lowlights from the batch sheet — downloaded as one ZIP">Batch Export ZIP</button>
       <span class="dbar-h" id="kHint"></span>
     </div>
@@ -1376,7 +1386,24 @@
   // One compact unit page: project strip, unit + progress stats, S-curve,
   // highlight/lowlight, then the photos. Progress figures only — labour and
   // manpower stay on the internal tabs; this page goes to the owner.
-  function kunitSec(u, r, caps, noCurve){
+  // One unit's own Highlights / Lowlights / Next Steps — the notes Send hands
+  // to Claude (keys h:/l:/f:<unit>, the same in single-unit and all-units view).
+  function kStrip(id, caps){
+    const v=(k)=>caps[k+":"+id]!=null?caps[k+":"+id]:"";
+    return `<div class="khlwrap"><div class="khl k3">`
+      + `<div class="kdesc kh"><span class="kdl">Highlights</span><div contenteditable="true" data-ck="h:${esc(id)}" data-ph="Yang selesai / maju minggu ini, satu per baris…">${esc(v("h"))}</div></div>`
+      + `<div class="kdesc kl"><span class="kdl">Lowlights</span><div contenteditable="true" data-ck="l:${esc(id)}" data-ph="Kendala, tertunda, perbaikan, satu per baris…">${esc(v("l"))}</div></div>`
+      + `<div class="kdesc kl"><span class="kdl">Next Steps</span><div contenteditable="true" data-ck="f:${esc(id)}" data-ph="Pekerjaan utama berikutnya, satu per baris…">${esc(v("f"))}</div></div>`
+      + `</div></div>`;
+  }
+  // Fill state for Send: kept photos, how many carry a description, strips.
+  function kFill(id, caps){
+    const kept=kShots(id).filter(s=>!caps["x:"+s.id]);
+    const desc=kept.filter(s=>(caps["p:"+s.id]||"").trim()).length;
+    const strip=["h","l","f"].some(k=>(caps[k+":"+id]||"").trim());
+    return { kept:kept.length, desc, strip, any: desc>0 || strip };
+  }
+  function kunitSec(u, r, caps, noCurve, withStrip){
     const shots=kShots(u.id);
     // The S-curve chip pulls the chart from every unit page; the batch export
     // passes noCurve because its PDFs never carry the curve.
@@ -1399,8 +1426,12 @@
             + `</div><figcaption contenteditable="true" data-ck="${esc(key)}" data-ph="Deskripsi (Bahasa Indonesia boleh)…">${esc(cap)}</figcaption></figure>`;
         }).join("") + `</div>`
       : `<div class="kempty">${!KP||KP.loading?"Loading photos…":KRANGE>1?"No photos in this period.":"No photos for this date."}</div>`;
-    return `<section class="kunit">`
-      + `<div class="kuhead"><div><span class="kuid">${esc(u.id)}</span><span class="kuty">${esc(u.type||"")}</span></div></div>`
+    const F = withStrip ? kFill(u.id, caps) : null;
+    const st = !F ? "" : !F.any ? `<span class="kust">belum diisi · dilewati saat Send</span>`
+      : `<span class="kust ${F.desc>=F.kept?"ok":"part"}">${F.kept} foto · ${F.desc} berdeskripsi${F.strip?" · H/L/N ✓":""}</span>`;
+    return `<section class="kunit" data-unit="${esc(u.id)}">`
+      + `<div class="kuhead"><div><span class="kuid">${esc(u.id)}</span><span class="kuty">${esc(u.type||"")}</span></div>${st}</div>`
+      + (withStrip ? kStrip(u.id, caps) : "")
       + curve
       + `<div class="ksec">Photo Documentation${kept?` · ${kept}`:""}</div>${photos}`
       + `</section>`;
@@ -1664,9 +1695,13 @@
     SUBH.klien = `${KUNIT==="ALL"?"All units":"Unit "+KUNIT} · ${fmtEN(rd)}`;
     applyHead();
     kn.className="note";
-    $("kSend").disabled = KUNIT==="ALL";
-    $("kSend").title = KUNIT==="ALL" ? "Pilih satu unit dulu" : "Catatan Bahasa Indonesia unit ini dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive";
-    kn.innerHTML = `<strong>Send ✦</strong> (satu unit): klik ✕ untuk membuang foto yang tidak jelas, tulis deskripsi foto + Highlights / Lowlights / Next Steps dalam Bahasa Indonesia, lalu Send. Claude merapikan & menerjemahkan ke Bahasa Inggris, Anda cek di preview, lalu Simpan ke Drive.<br>`
+    if(!KSENDING){
+      $("kSend").disabled = false;
+      $("kSend").textContent = KUNIT==="ALL" ? "Send semua ✦" : "Send ✦";
+    }
+    $("kSend").title = KUNIT==="ALL" ? "Semua unit yang sudah diisi: Claude merapikan & menerjemahkan, lalu satu PDF per unit ke Drive" : "Catatan Bahasa Indonesia unit ini dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive";
+    try{ $("kDirect").checked = localStorage.getItem("klienDirect")==="1"; }catch{}
+    kn.innerHTML = `<strong>Send ✦</strong>: klik ✕ untuk membuang foto duplikat / tidak jelas, tulis deskripsi foto + Highlights / Lowlights / Next Steps per unit dalam Bahasa Indonesia, lalu Send. Pilih <em>All units</em> untuk mengisi semua unit sekaligus (unit yang belum diisi dilewati). Claude merapikan, menerjemahkan & memberi kotak penanda; cek di preview lalu Simpan ke Drive, atau centang <strong>Langsung simpan</strong> untuk melewati preview.<br>`
       + `Compact owner report — pick a unit, then <strong>Print for Owner</strong> (choose “Save as PDF” in the print dialog to send it). `
       + `Toggle the Amenities, Furniture &amp; Communal sections off for an owner they do not apply to — furniture differs between units. `
       + `Photo descriptions, Highlights &amp; Next Week Focus are click-to-edit; entries are saved on this device. `
@@ -1684,7 +1719,8 @@
     const nf = caps["f:"+sk] != null ? caps["f:"+sk] : "";
     const period = kPeriodText(rd);
     const one = KUNIT!=="ALL";
-    const krep = `<div class="krep">`
+    const krep = !one ? `<div class="krep"><div class="kutop"><span>Casa Nira Uluwatu · Weekly Progress Report</span><span class="kd">${period}</span></div></div>`
+      : `<div class="krep">`
       + `<div class="kutop"><span>Casa Nira Uluwatu · Weekly Progress Report</span><span class="kd">${period}</span></div>`
       + `<div class="khlwrap"><div class="khl${one?" k3":""}">`
       + `<div class="kdesc kh"><span class="kdl">Highlights</span><div contenteditable="true" data-ck="h:${esc(sk)}" data-ph="${one?"Yang selesai / maju minggu ini, satu per baris…":"Key achievements today…"}">${esc(hl)}</div></div>`
@@ -1692,7 +1728,7 @@
       + `<div class="kdesc kl"><span class="kdl">${one?"Next Steps":"Next Week Focus"}</span><div contenteditable="true" data-ck="f:${esc(sk)}" data-ph="${one?"Pekerjaan utama berikutnya, satu per baris…":"Planned works for next week…"}">${esc(nf)}</div></div>`
       + `</div></div></div>`;
     rep.innerHTML = krep
-      + chosen.map(u=>kunitSec(u, am[u.id], caps)).join("")
+      + chosen.map(u=>kunitSec(u, am[u.id], caps, false, !one)).join("")
       + areasOn.map(a=>kareaSec(a)).join("");
   }
 
@@ -1931,8 +1967,20 @@
     if(!res.ok || !j || !j.ok) throw new Error((j&&j.error)||`HTTP ${res.status}`);
     return j;
   }
-  let KPREV=null, KSENDING=false;
-  function kpvClose(){ const pv=$("kpreview"); if(pv){ pv.hidden=true; pv.innerHTML=""; } $("kreport").hidden=false; KPREV=null; }
+  let KPREVS=null, KSENDING=false;
+  function kpvClose(){ const pv=$("kpreview"); if(pv){ pv.hidden=true; pv.innerHTML=""; } $("kreport").hidden=false; KPREVS=null; }
+  function kStatusRefresh(sec){
+    if(!sec || !sec.dataset.unit || KUNIT!=="ALL" || !DAILY) return;
+    const st=sec.querySelector(".kust"); if(!st) return;
+    const F=kFill(sec.dataset.unit, kcaps(KDATE||DAILY.date));
+    st.className="kust"+(F.any?(F.desc>=F.kept?" ok":" part"):"");
+    st.textContent = !F.any ? "belum diisi · dilewati saat Send" : `${F.kept} foto · ${F.desc} berdeskripsi${F.strip?" · H/L/N ✓":""}`;
+  }
+  $("kDirect").addEventListener("change", e=>{ try{ localStorage.setItem("klienDirect", e.target.checked?"1":"0"); }catch{} });
+  // Run fn over items, n at a time, in order of start.
+  async function kPool(items, n, fn){
+    let i=0; await Promise.all(Array.from({length:Math.min(n,items.length)}, async()=>{ for(;;){ const k=i++; if(k>=items.length) return; await fn(items[k], k); } }));
+  }
   const kpvList=(cls,title,arr)=>`<div class="kpv-box ${cls}"><h4>${title}</h4><ul>${(arr&&arr.length?arr:[""]).map(x=>`<li contenteditable="true">${esc(x)}</li>`).join("")}</ul></div>`;
   function kpvHtml(P){
     const r=P.res||{}, ph=r.photos||[];
@@ -1952,18 +2000,18 @@
       + `</div></div>`;
   }
   function showPreview(){
-    const pv=$("kpreview");
+    const pv=$("kpreview"), many=KPREVS.length>1;
     pv.innerHTML=`<div class="kpv-acts"><button type="button" class="print kexp" id="kpvBack">← Kembali ke catatan</button>`
-      + `<button type="button" class="refresh kexp ksend" id="kpvSave">Simpan ke Drive</button>`
+      + `<button type="button" class="refresh kexp ksend" id="kpvSave">${many?`Simpan semua (${KPREVS.length}) ke Drive`:"Simpan ke Drive"}</button>`
       + `<span class="dbar-h">Draf Bahasa Inggris dari Claude. Klik teks mana pun untuk mengubah sebelum disimpan.</span></div>`
-      + `<div class="krep">${kpvHtml(KPREV)}</div>`;
+      + KPREVS.map((P,i)=>`<div class="krep" data-i="${i}"><div class="kpv-acts" style="margin:0 0 6px"><span class="kpv-st" data-st="${i}">${esc(P.unit)} · belum disimpan</span></div>${kpvHtml(P)}</div>`).join("");
     $("kreport").hidden=true; pv.hidden=false;
     pv.querySelectorAll(".kpv-img img").forEach(im=>{
       const go=()=>kmkPlace(im.closest(".kpv-ph"));
       if(im.complete && im.naturalWidth) go(); else im.addEventListener("load", go);
     });
     $("kpvBack").addEventListener("click", ()=>{ kpvClose(); renderKlien(); });
-    $("kpvSave").addEventListener("click", saveKlien);
+    $("kpvSave").addEventListener("click", ()=>saveKlien());
     pv.scrollIntoView({ behavior:"smooth", block:"start" });
   }
   // Claude's box is in 0..1000 of the whole photo; the card shows it cropped
@@ -2016,33 +2064,58 @@
     const tg=m.querySelector(".ktg"); tg.focus(); document.getSelection().selectAllChildren(tg);
   });
 
-  async function sendKlien(){
-    if(KSENDING || !DAILY) return;
-    if(KUNIT==="ALL"){ kbNote("Pilih satu unit dulu: Send membuat satu laporan per unit.", true); return; }
-    const u=(DAILY.units||[]).find(x=>x.id===KUNIT) || { id:KUNIT, type:"" };
-    const kd=KDATE||DAILY.date, caps=kcaps(kd);
+  function kBody(u, kd, caps){
     const shots=kShots(u.id).filter(s=>!caps["x:"+s.id]);
-    const body={ unit:u.id, type:u.type||"", period:kPeriodText(new Date(kd+"T00:00:00")),
+    return { unit:u.id, type:u.type||"", period:kPeriodText(new Date(kd+"T00:00:00")),
       highlights:caps["h:"+u.id]||"", lowlights:caps["l:"+u.id]||"", next:caps["f:"+u.id]||"",
       photos:shots.map(s=>({ id:s.id, note:caps["p:"+s.id]||"" })) };
-    const noNotes=shots.filter(s=>!caps["p:"+s.id]).length;
-    if(!shots.length && !body.highlights && !body.lowlights && !body.next){ kbNote("Belum ada foto atau catatan untuk dikirim.", true); return; }
+  }
+  async function sendKlien(){
+    if(KSENDING || !DAILY) return;
+    const kd=KDATE||DAILY.date, caps=kcaps(kd), all=KUNIT==="ALL";
+    const units=(DAILY.units||[]);
+    // All units: only the ones the supervisor actually filled in.
+    const todo = all ? units.filter(u=>kFill(u.id, caps).any)
+      : [units.find(x=>x.id===KUNIT) || { id:KUNIT, type:"" }];
+    const bodies = todo.map(u=>({ u, body:kBody(u, kd, caps) }))
+      .filter(x=>x.body.photos.length || x.body.highlights || x.body.lowlights || x.body.next);
+    if(!bodies.length){ kbNote(all?"Belum ada unit yang diisi: tulis deskripsi foto atau Highlights / Lowlights / Next Steps dulu.":"Belum ada foto atau catatan untuk dikirim.", true); return; }
+    if(!kKode(false)){ kbNote("Kode tim belum diisi.", true); return; }
     const btn=$("kSend"); KSENDING=true; btn.disabled=true; btn.textContent="Claude merapikan…";
-    kbNote(`Mengirim <strong>${shots.length}</strong> foto${noNotes?` (${noNotes} tanpa deskripsi)`:""} + catatan <strong>${esc(u.id)}</strong> ke Claude…`);
+    const res=new Array(bodies.length), failed=[];
+    let done=0;
+    const tick=()=>kbNote(`Claude merapikan & menerjemahkan <strong>${bodies.length}</strong> unit (${bodies.map(x=>esc(x.u.id)).join(", ")}) · <strong>${done}</strong> selesai${failed.length?` · ${failed.length} gagal`:""}…`);
+    tick();
+    let mock=false;
     try{
-      const j=await kPost("/api/klien/rapikan", body);
-      KPREV={ unit:u.id, type:u.type||"", kd, period:body.period, res:j.result };
+      await kPool(bodies, 3, async(x, i)=>{
+        let err=null;
+        for(let at=0; at<2; at++){
+          try{ const j=await kPost("/api/klien/rapikan", x.body); mock=mock||!!j.mock;
+            res[i]={ unit:x.u.id, type:x.u.type||"", kd, period:x.body.period, res:j.result }; err=null; break; }
+          catch(e){ err=e.message||String(e); if(/kode tim/i.test(err)) break; }
+        }
+        if(err) failed.push({ unit:x.u.id, err });
+        done++; tick();
+      });
+      KPREVS=res.filter(Boolean);
+      if(!KPREVS.length) throw new Error(failed.map(f=>`${f.unit}: ${f.err}`).join(" · "));
       showPreview();
-      kbNote(`Draf Bahasa Inggris siap${j.mock?" (MOCK, bukan Claude)":""}. Cek di bawah: klik teks untuk mengubah; kotak kuning bisa digeser, diubah ukurannya dari pojok kanan bawah, dihapus dengan ×, atau ditambah dengan klik dua kali di foto. Lalu <strong>Simpan ke Drive</strong>.`);
+      const fl=failed.length?`<br>Gagal: ${failed.map(f=>`<strong>${esc(f.unit)}</strong> (${esc(f.err)})`).join(" · ")}. Send lagi untuk mencoba unit itu.`:"";
+      if($("kDirect").checked){
+        kbNote(`Draf ${KPREVS.length} unit siap${mock?" (MOCK)":""}. Langsung menyimpan ke Drive…`+fl, !!failed.length);
+        await saveKlien(fl);
+      } else {
+        kbNote(`Draf Bahasa Inggris ${KPREVS.length} unit siap${mock?" (MOCK, bukan Claude)":""}. Cek di bawah: klik teks untuk mengubah; kotak kuning bisa digeser, diubah ukurannya dari pojok kanan bawah, dihapus dengan ×, atau ditambah dengan klik dua kali di foto. Lalu <strong>${KPREVS.length>1?"Simpan semua":"Simpan"} ke Drive</strong>.`+fl, !!failed.length);
+      }
     }catch(e){
       kbNote(`Send gagal: ${esc(e.message||String(e))}`, true);
     }finally{
-      KSENDING=false; btn.disabled=KUNIT==="ALL"; btn.textContent="Send ✦";
+      KSENDING=false; btn.disabled=false; btn.textContent=KUNIT==="ALL"?"Send semua ✦":"Send ✦";
     }
   }
-  async function saveKlien(){
-    const btn=$("kpvSave"); if(!btn || btn.disabled || !KPREV) return;
-    const P=KPREV, doc=$("kpreview").querySelector(".kpv-doc").cloneNode(true);
+  function kDocHtml(wrap){
+    const doc=wrap.querySelector(".kpv-doc").cloneNode(true);
     doc.querySelectorAll("[contenteditable]").forEach(e=>e.removeAttribute("contenteditable"));
     doc.querySelectorAll("li").forEach(li=>{ if(!li.textContent.trim()) li.remove(); });
     doc.querySelectorAll(".kpv-box").forEach(b=>{ if(!b.querySelector("li")) b.remove(); });
@@ -2051,24 +2124,40 @@
     doc.querySelectorAll(".kmk .kbx,.kmk .krs").forEach(x=>x.remove());
     doc.querySelectorAll(".kmk").forEach(m=>{ const t=m.querySelector(".ktg"); if(t && !t.textContent.trim()) t.remove(); });
     const css=document.querySelector("style").textContent;
-    const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(P.unit)}</title><style>${css}</style></head>`
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${css}</style></head>`
       + `<body class="print-klien"><div class="wrap"><div class="krep">${doc.outerHTML}</div></div></body></html>`;
-    const rd=new Date(P.kd+"T00:00:00");
-    const name=`Casa Nira ${P.unit} Weekly Progress Report ${rd.getDate()} ${MON3[rd.getMonth()]} ${rd.getFullYear()}`;
-    btn.disabled=true; btn.textContent="Menyimpan…";
-    kbNote(`Membuat PDF <strong>${esc(name)}</strong> dan menyimpannya ke Drive…`);
-    try{
-      const j=await kPost("/api/klien/kirim", { unit:P.unit, name, html });
-      kbNote(j.url
-        ? `Tersimpan di Drive: <a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.name)}</a>`
-          + (j.folderUrl?` · <a href="${esc(j.folderUrl)}" target="_blank" rel="noopener">folder ${esc(P.unit)}</a>`:"")
-          + (j.replaced?" · versi sebelumnya dengan nama sama dipindah ke Trash.":".")
-        : `PDF dibuat (${Math.round((j.bytes||0)/1024)} KB)${j.mock?" · MOCK: tidak diunggah ke Drive":""}.`);
-    }catch(e){
-      kbNote(`Simpan gagal: ${esc(e.message||String(e))}`, true);
-    }finally{
-      btn.disabled=false; btn.textContent="Simpan ke Drive";
-    }
+  }
+  // Each preview block → its own PDF → Drive. Two renders at a time: the
+  // renderer keeps one Chromium per instance, and photo-heavy pages are big.
+  async function saveKlien(extra){
+    const btn=$("kpvSave"); if(!btn || btn.disabled || !KPREVS) return;
+    const label=btn.textContent; btn.disabled=true; btn.textContent="Menyimpan…";
+    const wraps=[...$("kpreview").querySelectorAll(".krep[data-i]")];
+    const ok=[], bad=[];
+    const tick=()=>kbNote(`Membuat PDF & menyimpan ke Drive · <strong>${ok.length}</strong> / ${wraps.length}${bad.length?` · ${bad.length} gagal`:""}…`);
+    tick();
+    await kPool(wraps, 2, async(w)=>{
+      const P=KPREVS[+w.dataset.i], st=w.querySelector(".kpv-st");
+      const rd=new Date(P.kd+"T00:00:00");
+      const name=`Casa Nira ${P.unit} Weekly Progress Report ${rd.getDate()} ${MON3[rd.getMonth()]} ${rd.getFullYear()}`;
+      st.className="kpv-st"; st.textContent=`${P.unit} · menyimpan…`;
+      let j=null, err=null;
+      for(let at=0; at<2 && !j; at++){
+        try{ j=await kPost("/api/klien/kirim", { unit:P.unit, name, html:kDocHtml(w) }); }catch(e){ err=e.message||String(e); }
+      }
+      if(j){
+        ok.push({ unit:P.unit, j });
+        st.innerHTML = j.url ? `${esc(P.unit)} · ✓ <a href="${esc(j.url)}" target="_blank" rel="noopener">PDF di Drive</a>${j.folderUrl?` · <a href="${esc(j.folderUrl)}" target="_blank" rel="noopener">folder</a>`:""}`
+          : `${esc(P.unit)} · PDF dibuat (${Math.round((j.bytes||0)/1024)} KB)${j.mock?" · MOCK":""}`;
+      } else { bad.push({ unit:P.unit, err }); st.className="kpv-st err"; st.textContent=`${P.unit} · gagal: ${err}`; }
+      tick();
+    });
+    ok.sort((a,b)=>a.unit<b.unit?-1:1);
+    const links=ok.map(o=>o.j.url?`<a href="${esc(o.j.url)}" target="_blank" rel="noopener">${esc(o.unit)}</a>`:`${esc(o.unit)}${o.j.mock?" (mock)":""}`).join(" · ");
+    kbNote(`Tersimpan di Drive: <strong>${ok.length}</strong> dari ${wraps.length} PDF${links?` · ${links}`:""}.`
+      + (bad.length?`<br>Gagal: ${bad.map(b=>`<strong>${esc(b.unit)}</strong> (${esc(b.err)})`).join(" · ")}. Tekan Simpan lagi untuk mencoba ulang.`:"")
+      + (typeof extra==="string"?extra:""), !!bad.length);
+    btn.disabled=false; btn.textContent=label;
   }
   $("kSend").addEventListener("click", sendKlien);
   // Captions save as they are typed; the report only re-renders on data or
@@ -2078,6 +2167,7 @@
     const D=KDATE||DAILY.date, o=kcaps(D);
     // Strips keep one item per line (Send splits on them); captions are one line.
     const multi=/^[hlf]:/.test(t.dataset.ck);
+    setTimeout(()=>kStatusRefresh(t.closest(".kunit")), 0);
     o[t.dataset.ck]= multi ? t.innerText.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean).join("\n")
       : t.textContent.replace(/\s+/g," ").trim();
     kcapSave(D,o);
