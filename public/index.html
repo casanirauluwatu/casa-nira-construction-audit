@@ -210,6 +210,39 @@
   [data-ck]:focus,[data-dk]:focus{background:#faf3df;box-shadow:0 0 0 2px #e8dcbd;}
   [data-ck]:empty::before,[data-dk]:empty::before{content:attr(data-ph);color:var(--muted);font-style:italic;}
   .kempty{border:1px dashed var(--line);border-radius:10px;padding:20px;text-align:center;color:var(--muted);font-size:12.5px;}
+  /* Send: ✕ drops a photo from the report; the dropped ones stay on screen, dimmed. */
+  .kph{position:relative;}
+  .kph .kx{position:absolute;left:6px;top:6px;z-index:2;width:24px;height:24px;border-radius:50%;border:none;background:rgba(43,38,32,.72);color:#fff;font:600 13px/24px system-ui,sans-serif;cursor:pointer;padding:0;text-align:center;}
+  .kph .kx:hover{background:var(--red);}
+  .kph.off{opacity:.38;}
+  .kph.off .kx{background:var(--red);opacity:1;}
+  .kph.off figcaption{text-decoration:line-through;}
+  .khl.k3{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .khl [data-ck]{white-space:pre-line;}
+  button.ksend{background:var(--olive);border-color:var(--olive);color:#fff;}
+  button.ksend:disabled{opacity:.6;cursor:wait;}
+  /* Send preview: the English report as the owner will get it (B3 layout). */
+  .kpv-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px;}
+  .kpv-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
+  .kpv-box{background:#faf7ef;border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px;}
+  .kpv-row .kpv-box{margin-bottom:0;}
+  .kpv-box h4{margin:0 0 4px;font:600 9.5px ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;}
+  .kpv-hl h4{color:var(--green);} .kpv-ll h4{color:var(--amber);} .kpv-ns h4{color:var(--olive);}
+  .kpv-box ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.55;}
+  .kpv-unit{display:flex;align-items:baseline;gap:9px;margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);}
+  .kpv-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:10px;}
+  .kpv-ph{margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;display:flex;flex-direction:column;break-inside:avoid;}
+  .kpv-ph.wide{grid-column:span 2;}
+  .kpv-img{position:relative;aspect-ratio:3/4;background:#ede7da;overflow:hidden;}
+  .kpv-ph.wide .kpv-img{aspect-ratio:3/2;}
+  .kpv-img img{width:100%;height:100%;object-fit:cover;display:block;}
+  .kpv-bar{position:absolute;left:0;right:0;bottom:0;background:rgba(30,27,22,.84);color:#fff;font:600 10.5px/1.3 system-ui,sans-serif;padding:5px 8px;display:flex;gap:6px;align-items:center;}
+  .kpv-n{flex:none;width:16px;height:16px;border-radius:50%;background:var(--gold);color:#1e1b16;font-size:9.5px;display:inline-flex;align-items:center;justify-content:center;}
+  .kpv-cap{padding:6px 9px 8px;font-size:11.5px;line-height:1.45;}
+  .kpv-cap b{color:var(--gold);}
+  #kpreview [contenteditable]{outline:none;border-radius:4px;cursor:text;}
+  #kpreview [contenteditable]:hover{background:rgba(233,220,189,.45);}
+  #kpreview [contenteditable]:focus{background:rgba(250,243,223,.95);color:var(--ink);box-shadow:0 0 0 2px #e8dcbd;}
   @media (max-width:640px){
     .wrap{padding:26px 14px 48px;}
     h1{font-size:23px;margin:8px 0 5px;}
@@ -375,6 +408,19 @@
     [data-ck]:empty{display:none;}
     [data-dk]:empty{display:none;}
     .kempty{padding:8px;font-size:8pt;}
+    /* Photos dropped with ✕ never print; neither does the ✕. */
+    .kph.off{display:none!important;}
+    .kph .kx,.kpv-acts{display:none!important;}
+    .kpv-box{padding:6px 10px;border-radius:7px;margin-bottom:6px;break-inside:avoid;}
+    .kpv-row{gap:6px;margin-bottom:6px;}
+    .kpv-box h4{font-size:6.5pt;margin-bottom:2px;}
+    .kpv-box ul{font-size:8pt;line-height:1.45;}
+    .kpv-unit{margin-top:8px;padding-top:6px;}
+    .kpv-grid{gap:6px;}
+    .kpv-ph{border-radius:6px;}
+    .kpv-bar{font-size:6.3pt;padding:3px 5px;}
+    .kpv-n{width:11px;height:11px;font-size:6pt;}
+    .kpv-cap{font-size:7.3pt;padding:3px 6px 5px;}
   }
 </style>
 </head>
@@ -493,12 +539,14 @@
       <span class="dbar-f">Sections</span>
       <div class="kareas" id="kAreas"></div>
       <button type="button" class="refresh kexp" id="kPrint">Print for Owner</button>
+      <button type="button" class="refresh kexp ksend" id="kSend" title="Satu unit: catatan Bahasa Indonesia dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive">Send ✦</button>
       <button type="button" class="print kexp" id="kBatch" title="One PDF per unit — last 7 days ending on the picked date, Highlights/Lowlights from the batch sheet — downloaded as one ZIP">Batch Export ZIP</button>
       <span class="dbar-h" id="kHint"></span>
     </div>
     <div class="note" id="knote">Loading client report…</div>
     <div class="note" id="kbatchNote" hidden></div>
     <div id="kreport"></div>
+    <div id="kpreview" hidden></div>
   </section>
 </div>
 <script>
@@ -1328,20 +1376,23 @@
     // Captions start empty on purpose: camera file names ("IMG 8841",
     // "WhatsApp Image …") say nothing to an owner, and an empty caption
     // simply stays off the print.
+    // ✕ marks a photo as left out (caps "x:<id>"): dimmed here, never printed,
+    // never sent — so the report carries only the shots that show the work.
+    const kept = shots.filter(s=>!caps["x:"+s.id]).length;
     const photos = shots.length
       ? `<div class="kphotos">` + shots.map((s)=>{
-          const key="p:"+s.id;
+          const key="p:"+s.id, off=!!caps["x:"+s.id];
           const cap = caps[key] != null ? caps[key] : "";
           // The day chip only earns its place when the grid spans several days.
-          return `<figure class="kph"><div class="ph">${shotImg(s.id, `Photo ${esc(u.id)}`)}`
+          return `<figure class="kph${off?" off":""}"><button type="button" class="kx" data-kx="${esc(s.id)}" title="${off?"Masukkan lagi ke laporan":"Keluarkan dari laporan"}">${off?"↺":"✕"}</button><div class="ph">${shotImg(s.id, `Photo ${esc(u.id)}`)}`
             + (KRANGE>1 && s.day ? `<span class="kday">${dayChip(s.day)}</span>` : "")
-            + `</div><figcaption contenteditable="true" data-ck="${esc(key)}" data-ph="Add photo description…">${esc(cap)}</figcaption></figure>`;
+            + `</div><figcaption contenteditable="true" data-ck="${esc(key)}" data-ph="Deskripsi (Bahasa Indonesia boleh)…">${esc(cap)}</figcaption></figure>`;
         }).join("") + `</div>`
       : `<div class="kempty">${!KP||KP.loading?"Loading photos…":KRANGE>1?"No photos in this period.":"No photos for this date."}</div>`;
     return `<section class="kunit">`
       + `<div class="kuhead"><div><span class="kuid">${esc(u.id)}</span><span class="kuty">${esc(u.type||"")}</span></div></div>`
       + curve
-      + `<div class="ksec">Photo Documentation${shots.length?` · ${shots.length}`:""}</div>${photos}`
+      + `<div class="ksec">Photo Documentation${kept?` · ${kept}`:""}</div>${photos}`
       + `</section>`;
   }
 
@@ -1564,6 +1615,7 @@
       + `</section>`;
   }
 
+  const kPeriodText = (rd) => KRANGE===7 ? `Week ending ${fmtEN(rd)}` : KRANGE===14 ? `Two weeks ending ${fmtEN(rd)}` : KRANGE===30 ? `30 days ending ${fmtEN(rd)}` : fmtEN(rd);
   function renderKlien(){
     if(TAB!=="klien") return;
     const kn=$("knote"), rep=$("kreport");
@@ -1602,7 +1654,10 @@
     SUBH.klien = `${KUNIT==="ALL"?"All units":"Unit "+KUNIT} · ${fmtEN(rd)}`;
     applyHead();
     kn.className="note";
-    kn.innerHTML = `Compact owner report — pick a unit, then <strong>Print for Owner</strong> (choose “Save as PDF” in the print dialog to send it). `
+    $("kSend").disabled = KUNIT==="ALL";
+    $("kSend").title = KUNIT==="ALL" ? "Pilih satu unit dulu" : "Catatan Bahasa Indonesia unit ini dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive";
+    kn.innerHTML = `<strong>Send ✦</strong> (satu unit): klik ✕ untuk membuang foto yang tidak jelas, tulis deskripsi foto + Highlights / Lowlights / Next Steps dalam Bahasa Indonesia, lalu Send. Claude merapikan & menerjemahkan ke Bahasa Inggris, Anda cek di preview, lalu Simpan ke Drive.<br>`
+      + `Compact owner report — pick a unit, then <strong>Print for Owner</strong> (choose “Save as PDF” in the print dialog to send it). `
       + `Toggle the Amenities, Furniture &amp; Communal sections off for an owner they do not apply to — furniture differs between units. `
       + `Photo descriptions, Highlights &amp; Next Week Focus are click-to-edit; entries are saved on this device. `
       + `<strong>Batch Export ZIP</strong> downloads one PDF per unit as a single ZIP — the exact “Print for Owner” layout minus the S-curve, plus the Amenities, Furniture P1 &amp; Communal sections, always the last 7 days ending on the date picked above; Highlights &amp; Lowlights come from the batch sheet row covering that date.`;
@@ -1611,21 +1666,27 @@
     const caps=kcaps(kd);
     // One Highlights / Next Week Focus for the whole report, up top — the
     // strip prints once here, so the first unit page below drops its own.
-    const hl = caps["h:@"] != null ? caps["h:@"] : "";
-    const nf = caps["f:@"] != null ? caps["f:@"] : "";
-    const period = KRANGE===7 ? `Week ending ${fmtEN(rd)}` : KRANGE===14 ? `Two weeks ending ${fmtEN(rd)}` : KRANGE===30 ? `30 days ending ${fmtEN(rd)}` : fmtEN(rd);
+    // All units: one shared strip ("@"). One unit: that unit's own Highlights,
+    // Lowlights and Next Steps — the notes Send hands to Claude.
+    const sk = KUNIT==="ALL" ? "@" : KUNIT;
+    const hl = caps["h:"+sk] != null ? caps["h:"+sk] : "";
+    const ll = caps["l:"+sk] != null ? caps["l:"+sk] : "";
+    const nf = caps["f:"+sk] != null ? caps["f:"+sk] : "";
+    const period = kPeriodText(rd);
+    const one = KUNIT!=="ALL";
     const krep = `<div class="krep">`
       + `<div class="kutop"><span>Casa Nira Uluwatu · Weekly Progress Report</span><span class="kd">${period}</span></div>`
-      + `<div class="khlwrap"><div class="khl">`
-      + `<div class="kdesc kh"><span class="kdl">Highlights</span><div contenteditable="true" data-ck="h:@" data-ph="Key achievements today…">${esc(hl)}</div></div>`
-      + `<div class="kdesc kl"><span class="kdl">Next Week Focus</span><div contenteditable="true" data-ck="f:@" data-ph="Planned works for next week…">${esc(nf)}</div></div>`
+      + `<div class="khlwrap"><div class="khl${one?" k3":""}">`
+      + `<div class="kdesc kh"><span class="kdl">Highlights</span><div contenteditable="true" data-ck="h:${esc(sk)}" data-ph="${one?"Yang selesai / maju minggu ini, satu per baris…":"Key achievements today…"}">${esc(hl)}</div></div>`
+      + (one ? `<div class="kdesc kl"><span class="kdl">Lowlights</span><div contenteditable="true" data-ck="l:${esc(sk)}" data-ph="Kendala, tertunda, perbaikan, satu per baris…">${esc(ll)}</div></div>` : "")
+      + `<div class="kdesc kl"><span class="kdl">${one?"Next Steps":"Next Week Focus"}</span><div contenteditable="true" data-ck="f:${esc(sk)}" data-ph="${one?"Pekerjaan utama berikutnya, satu per baris…":"Planned works for next week…"}">${esc(nf)}</div></div>`
       + `</div></div></div>`;
     rep.innerHTML = krep
       + chosen.map(u=>kunitSec(u, am[u.id], caps)).join("")
       + areasOn.map(a=>kareaSec(a)).join("");
   }
 
-  $("kDate").addEventListener("change", e=>{ if(e.target.value){ KDATE=e.target.value; renderKlien(); } });
+  $("kDate").addEventListener("change", e=>{ if(e.target.value){ KDATE=e.target.value; kpvClose(); renderKlien(); } });
   $("kRange").addEventListener("change", e=>{
     KRANGE=+e.target.value||7;
     try{ localStorage.setItem("klienRange", String(KRANGE)); }catch{}
@@ -1639,6 +1700,7 @@
   $("kUnit").addEventListener("change", e=>{
     KUNIT=e.target.value;
     try{ localStorage.setItem("klienUnit", KUNIT); }catch{}
+    kpvClose();
     renderKlien();
   });
   // Unit notes save as they are typed, keyed by the day on show — same contract
@@ -1736,7 +1798,7 @@
       const cfg = await kbCall("/api/klien/batch?action=config&date="+encodeURIComponent(D));
       // An older deployment would answer with different semantics — refuse
       // loudly instead of exporting the wrong rows.
-      if(!/^v4/.test(cfg.scriptVersion||"")) throw new Error(`batch-export.gs behind BATCH_FEED is outdated (${cfg.scriptVersion||"?"}) — paste the current file in Apps Script and deploy a New version.`);
+      if(!/^v[4-9]/.test(cfg.scriptVersion||"")) throw new Error(`batch-export.gs behind BATCH_FEED is outdated (${cfg.scriptVersion||"?"}) — paste the current file in Apps Script and deploy a New version.`);
       if(!DAILY) await loadDaily();
       if(!AUDIT) await load();
       const units = new Map(((DAILY&&DAILY.units)||[]).map(u=>[u.id,u]));
@@ -1824,13 +1886,136 @@
     }
   }
   $("kBatch").addEventListener("click", batchExport);
+
+  /* ---------- Send: Indonesian notes → Claude → English preview → Drive ----------
+     One unit at a time. The notes typed on this tab (photo descriptions,
+     Highlights, Lowlights, Next Steps; Indonesian is fine) go to
+     /api/klien/rapikan, which has Claude tidy and translate them into the B3
+     owner style. The English comes back as an editable preview; "Simpan ke
+     Drive" prints that preview to PDF (same Chromium as the batch export) and
+     files it under Casa Nira — Client Reports/<unit>/ via the Apps Script.
+     Both calls carry the team code (KLIEN_KODE), asked once per device. */
+  $("kreport").addEventListener("click", e=>{
+    const b=e.target.closest("[data-kx]"); if(!b || !DAILY) return;
+    const D=KDATE||DAILY.date, o=kcaps(D), k="x:"+b.dataset.kx;
+    if(o[k]) delete o[k]; else o[k]=1;
+    kcapSave(D,o); renderKlien();
+  });
+  function kKode(force){
+    let k=""; try{ k=localStorage.getItem("klienKode")||""; }catch{}
+    if(!k || force){
+      k=(prompt(force?"Kode tim salah. Masukkan kode tim untuk Send:":"Kode tim untuk Send (disimpan di perangkat ini):","")||"").trim();
+      if(k){ try{ localStorage.setItem("klienKode",k); }catch{} }
+    }
+    return k;
+  }
+  async function kPost(url, body, retried){
+    const kode=kKode(false); if(!kode) throw new Error("kode tim belum diisi");
+    const res=await fetch(url,{ method:"POST", headers:{"content-type":"application/json","x-klien-kode":kode}, body:JSON.stringify(body) });
+    let j=null; try{ j=await res.json(); }catch{}
+    if(res.status===401 && !retried){
+      try{ localStorage.removeItem("klienKode"); }catch{}
+      if(!kKode(true)) throw new Error("kode tim belum diisi");
+      return kPost(url, body, true);
+    }
+    if(!res.ok || !j || !j.ok) throw new Error((j&&j.error)||`HTTP ${res.status}`);
+    return j;
+  }
+  let KPREV=null, KSENDING=false;
+  function kpvClose(){ const pv=$("kpreview"); if(pv){ pv.hidden=true; pv.innerHTML=""; } $("kreport").hidden=false; KPREV=null; }
+  const kpvList=(cls,title,arr)=>`<div class="kpv-box ${cls}"><h4>${title}</h4><ul>${(arr&&arr.length?arr:[""]).map(x=>`<li contenteditable="true">${esc(x)}</li>`).join("")}</ul></div>`;
+  function kpvHtml(P){
+    const r=P.res||{}, ph=r.photos||[];
+    const big=(id)=>`https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1200`;
+    const alt=(id)=>`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1200`;
+    return `<div class="kpv-doc">`
+      + `<div class="kutop"><span>Casa Nira Uluwatu · Weekly Progress Report</span><span class="kd">${esc(P.period)}</span></div>`
+      + `<div class="kpv-row">${kpvList("kpv-hl","Highlights",r.highlights)}${kpvList("kpv-ll","Lowlights",r.lowlights)}</div>`
+      + kpvList("kpv-ns","Next Steps · Major Tasks",r.next_steps)
+      + `<div class="kpv-unit"><span class="kuid">${esc(P.unit)}</span><span class="kuty">${esc(P.type||"")}</span></div>`
+      + `<div class="ksec">Photo Documentation · ${ph.length}</div>`
+      + `<div class="kpv-grid">` + ph.map((p,i)=>`<figure class="kpv-ph">`
+          + `<div class="kpv-img"><img src="${big(p.id)}" alt="" referrerpolicy="no-referrer"`
+          + ` onload="this.closest('.kpv-ph').classList.toggle('wide',this.naturalWidth>this.naturalHeight*1.05)"`
+          + ` onerror="if(!this.dataset.alt){this.dataset.alt=1;this.src='${alt(p.id)}';}">`
+          + `<div class="kpv-bar"><span class="kpv-n">${i+1}</span><span contenteditable="true">${esc(p.label||"")}</span></div></div>`
+          + `<figcaption class="kpv-cap"><b>${i+1}.</b> <span contenteditable="true">${esc(p.caption||"")}</span></figcaption></figure>`).join("")
+      + `</div></div>`;
+  }
+  function showPreview(){
+    const pv=$("kpreview");
+    pv.innerHTML=`<div class="kpv-acts"><button type="button" class="print kexp" id="kpvBack">← Kembali ke catatan</button>`
+      + `<button type="button" class="refresh kexp ksend" id="kpvSave">Simpan ke Drive</button>`
+      + `<span class="dbar-h">Draf Bahasa Inggris dari Claude. Klik teks mana pun untuk mengubah sebelum disimpan.</span></div>`
+      + `<div class="krep">${kpvHtml(KPREV)}</div>`;
+    $("kreport").hidden=true; pv.hidden=false;
+    $("kpvBack").addEventListener("click", ()=>{ kpvClose(); renderKlien(); });
+    $("kpvSave").addEventListener("click", saveKlien);
+    pv.scrollIntoView({ behavior:"smooth", block:"start" });
+  }
+  async function sendKlien(){
+    if(KSENDING || !DAILY) return;
+    if(KUNIT==="ALL"){ kbNote("Pilih satu unit dulu: Send membuat satu laporan per unit.", true); return; }
+    const u=(DAILY.units||[]).find(x=>x.id===KUNIT) || { id:KUNIT, type:"" };
+    const kd=KDATE||DAILY.date, caps=kcaps(kd);
+    const shots=kShots(u.id).filter(s=>!caps["x:"+s.id]);
+    const body={ unit:u.id, type:u.type||"", period:kPeriodText(new Date(kd+"T00:00:00")),
+      highlights:caps["h:"+u.id]||"", lowlights:caps["l:"+u.id]||"", next:caps["f:"+u.id]||"",
+      photos:shots.map(s=>({ id:s.id, note:caps["p:"+s.id]||"" })) };
+    const noNotes=shots.filter(s=>!caps["p:"+s.id]).length;
+    if(!shots.length && !body.highlights && !body.lowlights && !body.next){ kbNote("Belum ada foto atau catatan untuk dikirim.", true); return; }
+    const btn=$("kSend"); KSENDING=true; btn.disabled=true; btn.textContent="Claude merapikan…";
+    kbNote(`Mengirim <strong>${shots.length}</strong> foto${noNotes?` (${noNotes} tanpa deskripsi)`:""} + catatan <strong>${esc(u.id)}</strong> ke Claude…`);
+    try{
+      const j=await kPost("/api/klien/rapikan", body);
+      KPREV={ unit:u.id, type:u.type||"", kd, period:body.period, res:j.result };
+      showPreview();
+      kbNote(`Draf Bahasa Inggris siap${j.mock?" (MOCK, bukan Claude)":""}. Cek di bawah, ubah bila perlu, lalu <strong>Simpan ke Drive</strong>.`);
+    }catch(e){
+      kbNote(`Send gagal: ${esc(e.message||String(e))}`, true);
+    }finally{
+      KSENDING=false; btn.disabled=KUNIT==="ALL"; btn.textContent="Send ✦";
+    }
+  }
+  async function saveKlien(){
+    const btn=$("kpvSave"); if(!btn || btn.disabled || !KPREV) return;
+    const P=KPREV, doc=$("kpreview").querySelector(".kpv-doc").cloneNode(true);
+    doc.querySelectorAll("[contenteditable]").forEach(e=>e.removeAttribute("contenteditable"));
+    doc.querySelectorAll("li").forEach(li=>{ if(!li.textContent.trim()) li.remove(); });
+    doc.querySelectorAll(".kpv-box").forEach(b=>{ if(!b.querySelector("li")) b.remove(); });
+    doc.querySelectorAll(".kpv-row").forEach(r=>{ if(!r.children.length) r.remove(); });
+    doc.querySelectorAll("img").forEach(im=>im.removeAttribute("onload"));
+    const css=document.querySelector("style").textContent;
+    const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(P.unit)}</title><style>${css}</style></head>`
+      + `<body class="print-klien"><div class="wrap"><div class="krep">${doc.outerHTML}</div></div></body></html>`;
+    const rd=new Date(P.kd+"T00:00:00");
+    const name=`Casa Nira ${P.unit} Weekly Progress Report ${rd.getDate()} ${MON3[rd.getMonth()]} ${rd.getFullYear()}`;
+    btn.disabled=true; btn.textContent="Menyimpan…";
+    kbNote(`Membuat PDF <strong>${esc(name)}</strong> dan menyimpannya ke Drive…`);
+    try{
+      const j=await kPost("/api/klien/kirim", { unit:P.unit, name, html });
+      kbNote(j.url
+        ? `Tersimpan di Drive: <a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.name)}</a>`
+          + (j.folderUrl?` · <a href="${esc(j.folderUrl)}" target="_blank" rel="noopener">folder ${esc(P.unit)}</a>`:"")
+          + (j.replaced?" · versi sebelumnya dengan nama sama dipindah ke Trash.":".")
+        : `PDF dibuat (${Math.round((j.bytes||0)/1024)} KB)${j.mock?" · MOCK: tidak diunggah ke Drive":""}.`);
+    }catch(e){
+      kbNote(`Simpan gagal: ${esc(e.message||String(e))}`, true);
+    }finally{
+      btn.disabled=false; btn.textContent="Simpan ke Drive";
+    }
+  }
+  $("kSend").addEventListener("click", sendKlien);
   // Captions save as they are typed; the report only re-renders on data or
   // selection changes, so an edit in progress is never wiped mid-keystroke.
   $("kreport").addEventListener("input", e=>{
     const t=e.target.closest("[data-ck]"); if(!t || !DAILY) return;
-    const o=kcaps(KDATE||DAILY.date);
-    o[t.dataset.ck]=t.textContent.replace(/\s+/g," ").trim();
-    kcapSave(DAILY.date,o);
+    const D=KDATE||DAILY.date, o=kcaps(D);
+    // Strips keep one item per line (Send splits on them); captions are one line.
+    const multi=/^[hlf]:/.test(t.dataset.ck);
+    o[t.dataset.ck]= multi ? t.innerText.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean).join("\n")
+      : t.textContent.replace(/\s+/g," ").trim();
+    kcapSave(D,o);
   });
 
   /* Cuaca lapangan dari /api/weather (Open-Meteo di sisi server, di-cache 15

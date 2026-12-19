@@ -37,6 +37,34 @@ is nowhere upstream to put them. A note typed on the site phone is **not** visib
 on the office laptop: whoever prints the PDF should be the one who types, or the
 notes should be entered on the machine that prints.
 
+## Send ✦ (Client Report, one unit)
+
+For the weekly owner report in the B3 style: pick **one unit**, click **✕** on
+any photo that does not show the work (↺ brings it back; dropped photos never
+print, batch or send), type each photo's description and the unit's
+Highlights / Lowlights / Next Steps **in Indonesian** (one item per line),
+then **Send ✦**.
+
+1. `/api/klien/rapikan` sends the notes to Claude (`KLIEN_MODEL`, default
+   `claude-sonnet-5-5`, structured JSON output). Claude tidies and translates
+   them: a short "Area · Status" label per photo, a one sentence caption, and
+   the three lists. It may not add facts, and it writes no hyphens or dashes.
+2. The English comes back as an **editable preview** in the B3 layout. Fix any
+   word in place.
+3. **Simpan ke Drive** → `/api/klien/kirim` prints the preview to PDF with the
+   batch export's Chromium and posts it to `batch-export.gs` (`action:"simpan"`,
+   script v5), which files it in `Casa Nira — Client Reports/<unit>/` and
+   answers the link. Re-sending the same unit and week replaces the old file
+   (the old one goes to the Drive trash).
+
+Both endpoints require the team code header (`KLIEN_KODE`, asked once per
+device), because the page and this repo are public and step 1 spends API
+credit. Setup: set `ANTHROPIC_API_KEY` and `KLIEN_KODE` in the Vercel project,
+then paste the current `apps-script/batch-export.gs` and deploy a **New
+version** (it must report `v5-simpan`). Per-unit Highlights / Lowlights / Next
+Steps are stored per unit on the device (`h:<unit>`, `l:<unit>`, `f:<unit>`);
+"All units" keeps the shared strip.
+
 ## Variables
 
 | Variable | Required | Meaning |
