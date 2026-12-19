@@ -81,6 +81,19 @@ preview stacks one report per unit, and **Simpan semua ke Drive** files one
 PDF per unit (two renders at a time), each with its own status and link.
 Tick **Langsung simpan** to skip the preview and file straight to Drive.
 
+### Isi dari checklist
+
+**Isi dari checklist** fills Highlights / Lowlights / Next Steps from the Hub
+field checklist (`/api/klien/checklist`, read through this server because the
+Hub API has no CORS). The rules are:
+- Highlights: tasks finished in the report week, plus tasks waiting for the SPV check.
+- Lowlights: tasks on hold (with their last note) and open tasks past their target.
+- Next Steps: tasks in progress, plus tasks due in the next 14 days.
+
+With All units, only units whose three boxes are still empty are filled. With one
+unit, the page asks before it replaces what is already there. Claude then merges
+similar lines and drops people and vendor names when Send runs.
+
 ## Variables
 
 | Variable | Required | Meaning |
