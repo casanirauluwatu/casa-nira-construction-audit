@@ -71,6 +71,16 @@ version** (it must report `v5-simpan`). Per-unit Highlights / Lowlights / Next
 Steps are stored per unit on the device (`h:<unit>`, `l:<unit>`, `f:<unit>`);
 "All units" keeps the shared strip.
 
+### Send semua (All units)
+
+Pick **All units**: every unit shows its own Highlights / Lowlights / Next
+Steps boxes and a fill status ("6 foto · 4 berdeskripsi"). The supervisor
+fills the units in, drops duplicates with ✕, then **Send semua ✦**. Units with
+nothing typed are skipped. Claude processes three units at a time; the
+preview stacks one report per unit, and **Simpan semua ke Drive** files one
+PDF per unit (two renders at a time), each with its own status and link.
+Tick **Langsung simpan** to skip the preview and file straight to Drive.
+
 ## Variables
 
 | Variable | Required | Meaning |
