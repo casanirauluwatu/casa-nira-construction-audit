@@ -149,6 +149,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Client Report "Isi dari checklist" (Hub checklist → H/L/N lines).
+  if (url.pathname === "/api/klien/checklist") {
+    const { dariChecklist } = await import("./checklist-core.mjs");
+    const units = (url.searchParams.get("unit") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const out = await dariChecklist({ units, date: url.searchParams.get("date") || "", days: url.searchParams.get("days") });
+    res.writeHead(out.status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(out.data));
+    return;
+  }
+
   // Batch sheet config (which rows cover the picked date). Never cached.
   if (url.pathname === "/api/klien/batch") {
     let body = null;

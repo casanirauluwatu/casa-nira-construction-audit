@@ -86,6 +86,7 @@ Rules:
   label: 3 to 7 words in Title Case, "Area · Status", e.g. "Corridor · French Pattern Marble in Progress".
   caption: one sentence, starting with the area in lower case after a capital first letter and a colon, e.g. "Corridor: the remaining floor is being laid in French pattern marble." If the note is empty, write the best neutral label you can from the area name given and an empty caption.
 - Marker box: each photo is attached right after its id and note. Put ONE box around the thing the note is about (the installed mirror, the marble floor being laid, the stone cladding, the concrete base, the lamps). Give its corners as x0,y0 (top left) and x1,y1 (bottom right) on a 0 to 1000 scale of the image width and height, tight around that thing but whole. tag: 1 to 3 words in sentence case naming it, e.g. "Mirrors installed", "Terrazzo floor", "Next: polished concrete". If nothing specific in the photo matches the note, or the note is empty, use tag "" and all four numbers 0.
+- The Highlights, Lowlights and Next Steps notes are often raw task titles from the site checklist. Merge near duplicates and closely related items into one line (for example several socket and lamp position fixes become one line), and keep at most 6 lines per section, the ones that matter most to an owner. Never name people, foremen, vendors or suppliers: describe the work, not who does it ("utility provider" is fine for PLN).
 - If a section has no notes, return an empty list for it.`;
 
 // The photo as Claude should see it: the same Drive thumbnail the page shows,

@@ -558,6 +558,7 @@
       <span class="dbar-f">Sections</span>
       <div class="kareas" id="kAreas"></div>
       <button type="button" class="refresh kexp" id="kPrint">Print for Owner</button>
+      <button type="button" class="print kexp" id="kCk" title="Isi Highlights / Lowlights / Next Steps dari checklist lapangan (Hub) untuk minggu ini">Isi dari checklist</button>
       <button type="button" class="refresh kexp ksend" id="kSend" title="Satu unit: catatan Bahasa Indonesia dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive">Send ✦</button>
       <label class="kdir" title="Setelah Claude selesai, PDF langsung disimpan ke Drive tanpa berhenti di preview"><input type="checkbox" id="kDirect"> Langsung simpan</label>
       <button type="button" class="print kexp" id="kBatch" title="One PDF per unit — last 7 days ending on the picked date, Highlights/Lowlights from the batch sheet — downloaded as one ZIP">Batch Export ZIP</button>
@@ -2160,6 +2161,40 @@
     btn.disabled=false; btn.textContent=label;
   }
   $("kSend").addEventListener("click", sendKlien);
+  // Highlights / Lowlights / Next Steps from the Hub field checklist: done
+  // this week, held or past target, in progress or due in the next 2 weeks.
+  // All units: fills only units whose three boxes are still empty. One unit:
+  // asks before replacing what is already typed. Send tidies them after.
+  async function kIsiChecklist(){
+    if(!DAILY) return;
+    const btn=$("kCk"); if(btn.disabled) return;
+    const kd=KDATE||DAILY.date, all=KUNIT==="ALL";
+    const days=KRANGE>1?KRANGE:7;
+    const caps=kcaps(kd);
+    const filled=(id)=>["h","l","f"].some(k=>(caps[k+":"+id]||"").trim());
+    if(!all && filled(KUNIT) && !confirm(`Ganti isi Highlights / Lowlights / Next Steps ${KUNIT} dengan data checklist?`)) return;
+    btn.disabled=true; btn.textContent="Mengambil checklist…";
+    try{
+      const q=new URLSearchParams({ date:kd, days:String(days) }); if(!all) q.set("unit", KUNIT);
+      const r=await fetch("/api/klien/checklist?"+q); const j=await r.json().catch(()=>null);
+      if(!r.ok || !j || !j.ok) throw new Error((j&&j.error)||`HTTP ${r.status}`);
+      const ids=all?(DAILY.units||[]).map(u=>u.id):[KUNIT];
+      const o=kcaps(kd); let n=0, skip=0, none=0;
+      for(const id of ids){
+        const x=j.units[id];
+        if(!x || !(x.h.length||x.l.length||x.f.length)){ none++; continue; }
+        if(all && filled(id)){ skip++; continue; }
+        o["h:"+id]=x.h.join("\n"); o["l:"+id]=x.l.join("\n"); o["f:"+id]=x.f.join("\n"); n++;
+      }
+      kcapSave(kd, o); renderKlien();
+      kbNote(all
+        ? `Checklist diisikan ke <strong>${n}</strong> unit${skip?` · ${skip} unit dilewati karena sudah ada isinya`:""}${none?` · ${none} unit tanpa data checklist minggu ini`:""}. Periksa & hapus baris yang tidak perlu, lalu Send semua ✦ (Claude menggabungkan yang mirip dan menghapus nama vendor).`
+        : n ? `Highlights / Lowlights / Next Steps <strong>${esc(KUNIT)}</strong> diisi dari checklist (minggu ${esc(j.from)} s/d ${esc(kd)}). Periksa & hapus baris yang tidak perlu, lalu Send ✦.`
+            : `Tidak ada data checklist ${esc(KUNIT)} untuk minggu ini.`, !n);
+    }catch(e){ kbNote(`Gagal mengambil checklist: ${esc(e.message||String(e))}`, true); }
+    finally{ btn.disabled=false; btn.textContent="Isi dari checklist"; }
+  }
+  $("kCk").addEventListener("click", kIsiChecklist);
   // Captions save as they are typed; the report only re-renders on data or
   // selection changes, so an edit in progress is never wiped mid-keystroke.
   $("kreport").addEventListener("input", e=>{
