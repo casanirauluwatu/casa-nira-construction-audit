@@ -49,8 +49,14 @@ then **Send ✦**.
    `claude-sonnet-5-5`, structured JSON output). Claude tidies and translates
    them: a short "Area · Status" label per photo, a one sentence caption, and
    the three lists. It may not add facts, and it writes no hyphens or dashes.
+   Each kept photo is sent along too (its Drive thumbnail, fetched server
+   side), and Claude puts **one yellow marker box** with a short tag around
+   the thing the note is about (0..1000 image coordinates; the page maps
+   them into the 3:4 or 3:2 crop the card shows).
 2. The English comes back as an **editable preview** in the B3 layout. Fix any
-   word in place.
+   word in place. Marker boxes: drag to move, drag the bottom right corner to
+   resize, × to delete, double click a photo to add one. Neither × nor the
+   handle prints.
 3. **Simpan ke Drive** → `/api/klien/kirim` prints the preview to PDF with the
    batch export's Chromium and posts it to `batch-export.gs` (`action:"simpan"`,
    script v5), which files it in `Casa Nira — Client Reports/<unit>/` and
