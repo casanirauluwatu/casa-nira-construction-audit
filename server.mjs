@@ -129,6 +129,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Client Report "Send": rapikan (Claude tidies + translates) and kirim
+  // (PDF → Drive). Both need the team code header; see kirim-core.mjs.
+  if (url.pathname === "/api/klien/rapikan" || url.pathname === "/api/klien/kirim") {
+    const send = (status, data) => res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(data));
+    if (req.method !== "POST") { send(405, { ok: false, error: "POST only" }); return; }
+    const { checkKode, rapikan, kirim } = await import("./kirim-core.mjs");
+    const k = checkKode(req.headers["x-klien-kode"]);
+    if (!k.ok) { send(k.status, k); return; }
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    let body = null;
+    try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch {}
+    if (!body || typeof body !== "object") { send(400, { ok: false, error: "JSON body required" }); return; }
+    const out = url.pathname.endsWith("rapikan")
+      ? await rapikan(body)
+      : await kirim(body, (await import("./render-core.mjs")).renderPdf);
+    send(out.status, out.data);
+    return;
+  }
+
   // Batch sheet config (which rows cover the picked date). Never cached.
   if (url.pathname === "/api/klien/batch") {
     let body = null;

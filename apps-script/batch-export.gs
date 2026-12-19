@@ -45,6 +45,11 @@
  *   GET  /exec                        { ok, script, scriptVersion }
  *   GET  /exec?action=config&date=…   the row containing that date, per unit
  *   POST /exec  {action:"unit", …}    → renders one PDF, returns it base64
+ *   POST /exec  {action:"simpan", unit, name, pdf}   (v5) files a finished
+ *        Client Report PDF (base64, rendered by the dashboard's Chromium) in
+ *        <PARENT_FOLDER_NAME>/<unit>/ and answers its link. A file with the
+ *        same name in that folder is moved to the trash first, so re-sending
+ *        a week replaces it instead of piling up copies.
  *        (an oversized PDF — too big for the dashboard's proxy — is parked in
  *        Drive instead and answered as a link; that is the only Drive use).
  */
@@ -62,7 +67,7 @@ var PHOTO_WIDTH_PX = 800; // thumbnail size fetched from Drive (HEIC → JPEG)
 // Raw-PDF bytes that still fit through the dashboard's serverless proxy
 // (Vercel caps a response ~4.5 MB; base64 adds a third on top).
 var MAX_INLINE_PDF = 3200000;
-var SCRIPT_VERSION = 'v4-zip-download';
+var SCRIPT_VERSION = 'v5-simpan';
 
 // Palette — same inks as the dashboard, so the PDFs read as the same report.
 var C_GOLD = '#a9822f', C_OLIVE = '#6f7043', C_INK = '#2b2620',
@@ -79,7 +84,7 @@ function doGet(e) {
   try {
     if (p.action === 'config') return out_(config_(p.date), pretty);
     return out_({ ok: true, script: 'batch-export', scriptVersion: SCRIPT_VERSION,
-      usage: 'GET ?action=config&date=YYYY-MM-DD · POST {action:"unit",…}' }, pretty);
+      usage: 'GET ?action=config&date=YYYY-MM-DD · POST {action:"unit",…} · POST {action:"simpan",unit,name,pdf}' }, pretty);
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err), scriptVersion: SCRIPT_VERSION }, pretty);
   }
@@ -91,6 +96,7 @@ function doPost(e) {
   if (!body || !body.action) return out_({ ok: false, error: 'POST a JSON body with an "action"' });
   try {
     if (body.action === 'unit') return out_(renderUnit_(body));
+    if (body.action === 'simpan') return out_(simpan_(body));
     return out_({ ok: false, error: 'unknown action "' + body.action + '"' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err), unit: body.unit || null,
@@ -175,6 +181,29 @@ function parentFolder_() {
   var root = DriveApp.getRootFolder();
   var it = root.getFoldersByName(PARENT_FOLDER_NAME);
   return it.hasNext() ? it.next() : root.createFolder(PARENT_FOLDER_NAME);
+}
+
+/* ==================== Send → file the PDF in Drive ==================== */
+
+function unitFolder_(unit) {
+  var parent = parentFolder_();
+  var it = parent.getFoldersByName(unit);
+  return it.hasNext() ? it.next() : parent.createFolder(unit);
+}
+
+function simpan_(b) {
+  var unit = String(b.unit || '').trim();
+  var name = String(b.name || '').replace(/[\\/:*?"<>|]/g, ' ').trim();
+  if (!unit || !/^[A-Za-z0-9 _]{1,30}$/.test(unit)) throw new Error('unit missing or invalid');
+  if (!name || !/\.pdf$/i.test(name)) throw new Error('name must end in .pdf');
+  if (!b.pdf) throw new Error('pdf (base64) missing');
+  var bytes = Utilities.base64Decode(String(b.pdf));
+  var folder = unitFolder_(unit);
+  var replaced = 0, old = folder.getFilesByName(name);
+  while (old.hasNext()) { old.next().setTrashed(true); replaced++; }
+  var file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
+  return { ok: true, unit: unit, name: name, bytes: bytes.length, replaced: replaced,
+    id: file.getId(), url: file.getUrl(), folderUrl: folder.getUrl() };
 }
 
 /* ==================== one unit → one PDF ==================== */
