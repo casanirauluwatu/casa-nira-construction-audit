@@ -1400,7 +1400,7 @@
   // Fill state for Send: kept photos, how many carry a description, strips.
   function kFill(id, caps){
     const kept=kShots(id).filter(s=>!caps["x:"+s.id]);
-    const desc=kept.filter(s=>(caps["p:"+s.id]||"").trim()).length;
+    const desc=kept.filter(s=>kNote(s, caps).trim()).length;
     const strip=["h","l","f"].some(k=>(caps[k+":"+id]||"").trim());
     return { kept:kept.length, desc, strip, any: desc>0 || strip };
   }
@@ -1420,7 +1420,9 @@
     const photos = shots.length
       ? `<div class="kphotos">` + shots.map((s)=>{
           const key="p:"+s.id, off=!!caps["x:"+s.id];
-          const cap = caps[key] != null ? caps[key] : "";
+          // A typed caption wins; otherwise the photo's Drive description
+          // (the WhatsApp caption the WA → Drive automation copies there).
+          const cap = kNote(s, caps);
           // The day chip only earns its place when the grid spans several days.
           return `<figure class="kph${off?" off":""}"><button type="button" class="kx" data-kx="${esc(s.id)}" title="${off?"Masukkan lagi ke laporan":"Keluarkan dari laporan"}">${off?"↺":"✕"}</button><div class="ph">${shotImg(s.id, `Photo ${esc(u.id)}`)}`
             + (KRANGE>1 && s.day ? `<span class="kday">${dayChip(s.day)}</span>` : "")
@@ -1629,6 +1631,9 @@
     if(KP_KEY===key){ KP.loading=false; renderKlien(); }
   }
   // Oldest first, so a unit's photos read as the week's story.
+  // Photo description: what was typed here (even an emptied box), else the
+  // Drive file description from the feed.
+  function kNote(s, caps){ return caps["p:"+s.id] != null ? caps["p:"+s.id] : String(s.desc||"").trim(); }
   function kShots(id){
     if(!KP) return [];
     const arr = KP.map[id] || KP.map[KP.alias[id]] || [];
@@ -2069,7 +2074,7 @@
     const shots=kShots(u.id).filter(s=>!caps["x:"+s.id]);
     return { unit:u.id, type:u.type||"", period:kPeriodText(new Date(kd+"T00:00:00")),
       highlights:caps["h:"+u.id]||"", lowlights:caps["l:"+u.id]||"", next:caps["f:"+u.id]||"",
-      photos:shots.map(s=>({ id:s.id, note:caps["p:"+s.id]||"" })) };
+      photos:shots.map(s=>({ id:s.id, note:kNote(s, caps) })) };
   }
   async function sendKlien(){
     if(KSENDING || !DAILY) return;
