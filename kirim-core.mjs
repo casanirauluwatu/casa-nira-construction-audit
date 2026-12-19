@@ -58,8 +58,15 @@ const SCHEMA = {
           id: { type: "string" },
           label: { type: "string" },
           caption: { type: "string" },
+          // Marker box on the photo, 0..1000 of the image's width/height.
+          // tag "" = no box (nothing specific to point at).
+          tag: { type: "string" },
+          x0: { type: "integer" },
+          y0: { type: "integer" },
+          x1: { type: "integer" },
+          y1: { type: "integer" },
         },
-        required: ["id", "label", "caption"],
+        required: ["id", "label", "caption", "tag", "x0", "y0", "x1", "y1"],
         additionalProperties: false,
       },
     },
@@ -78,7 +85,23 @@ Rules:
 - Photos: keep every photo id you are given, in the same order. For each:
   label: 3 to 7 words in Title Case, "Area · Status", e.g. "Corridor · French Pattern Marble in Progress".
   caption: one sentence, starting with the area in lower case after a capital first letter and a colon, e.g. "Corridor: the remaining floor is being laid in French pattern marble." If the note is empty, write the best neutral label you can from the area name given and an empty caption.
+- Marker box: each photo is attached right after its id and note. Put ONE box around the thing the note is about (the installed mirror, the marble floor being laid, the stone cladding, the concrete base, the lamps). Give its corners as x0,y0 (top left) and x1,y1 (bottom right) on a 0 to 1000 scale of the image width and height, tight around that thing but whole. tag: 1 to 3 words in sentence case naming it, e.g. "Mirrors installed", "Terrazzo floor", "Next: polished concrete". If nothing specific in the photo matches the note, or the note is empty, use tag "" and all four numbers 0.
 - If a section has no notes, return an empty list for it.`;
+
+// The photo as Claude should see it: the same Drive thumbnail the page shows,
+// fetched here (public files, no auth), so the box lands on the same picture.
+async function thumb(id) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(`https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1000`, { redirect: "follow", signal: ctl.signal });
+    const type = (r.headers.get("content-type") || "").split(";")[0];
+    if (!r.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > 4.5e6) return null;
+    return { type: "image", source: { type: "base64", media_type: type, data: buf.toString("base64") } };
+  } catch { return null; } finally { clearTimeout(t); }
+}
 
 export async function rapikan(body) {
   const unit = clean(body && body.unit, 8);
@@ -101,15 +124,23 @@ export async function rapikan(body) {
     const en = (s) => (s ? "[EN] " + s : "");
     return { status: 200, data: { ok: true, mock: true, result: {
       highlights: input.highlights.map(en), lowlights: input.lowlights.map(en), next_steps: input.next_steps.map(en),
-      photos: photos.map((p, i) => ({ id: p.id, label: p.note ? "Area " + (i + 1) + " · " + p.note.split(" ").slice(0, 4).join(" ") : "Site Progress", caption: en(p.note) })),
+      photos: photos.map((p, i) => ({ id: p.id, label: p.note ? "Area " + (i + 1) + " · " + p.note.split(" ").slice(0, 4).join(" ") : "Site Progress", caption: en(p.note),
+        box: p.note ? { x0: 200 + 40 * i, y0: 300, x1: 700, y1: 650, tag: "Mock box " + (i + 1) } : null })),
     } } };
   }
 
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return { status: 500, data: { ok: false, error: "ANTHROPIC_API_KEY is not set on the server." } };
 
+  // Photos travel with their notes, one image block after each id line.
+  const imgs = await Promise.all(photos.map((p) => thumb(p.id)));
+  const content = [{ type: "text", text: "Notes for this week's report, as JSON (photo images follow, each after its id):\n" + JSON.stringify(input, null, 1) }];
+  photos.forEach((p, i) => {
+    content.push({ type: "text", text: `Photo id ${p.id}${imgs[i] ? "" : " (image unavailable: give tag \"\" and zeros)"} · note: ${p.note || "(none)"}` });
+    if (imgs[i]) content.push(imgs[i]);
+  });
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 50000);
+  const timer = setTimeout(() => ctl.abort(), 52000);
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -123,7 +154,7 @@ export async function rapikan(body) {
         model: MODEL(),
         max_tokens: 4000,
         system: SYSTEM,
-        messages: [{ role: "user", content: "Notes for this week's report, as JSON:\n" + JSON.stringify(input, null, 1) }],
+        messages: [{ role: "user", content }],
         output_config: { format: { type: "json_schema", schema: SCHEMA } },
       }),
     });
@@ -137,10 +168,17 @@ export async function rapikan(body) {
     try { result = JSON.parse(text); } catch { return { status: 502, data: { ok: false, error: "Claude answered something that is not JSON." } }; }
     // Keep the photo order and ids the page sent, whatever came back.
     const byId = new Map((result.photos || []).map((p) => [p.id, p]));
-    result.photos = photos.map((p) => byId.get(p.id) || { id: p.id, label: "Site Progress", caption: "" });
+    result.photos = photos.map((p) => byId.get(p.id) || { id: p.id, label: "Site Progress", caption: "", tag: "" });
+    // A box only survives if it is a real rectangle on the picture.
+    const c = (v) => Math.max(0, Math.min(1000, Math.round(Number(v) || 0)));
+    for (const p of result.photos) {
+      const x0 = c(Math.min(p.x0, p.x1)), x1 = c(Math.max(p.x0, p.x1)), y0 = c(Math.min(p.y0, p.y1)), y1 = c(Math.max(p.y0, p.y1));
+      p.box = p.tag && x1 - x0 >= 20 && y1 - y0 >= 20 ? { x0, y0, x1, y1, tag: p.tag } : null;
+      delete p.x0; delete p.y0; delete p.x1; delete p.y1; delete p.tag;
+    }
     const strip = (s) => String(s || "").replace(/\s[-–—]\s/g, " · ").replace(/[–—]/g, " ");
     for (const k of ["highlights", "lowlights", "next_steps"]) result[k] = (result[k] || []).map(strip);
-    for (const p of result.photos) { p.label = strip(p.label); p.caption = strip(p.caption); }
+    for (const p of result.photos) { p.label = strip(p.label); p.caption = strip(p.caption); if (p.box) p.box.tag = strip(p.box.tag); }
     return { status: 200, data: { ok: true, model: MODEL(), usage: j.usage || null, result } };
   } catch (e) {
     const timedOut = e && e.name === "AbortError";
