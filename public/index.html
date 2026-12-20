@@ -257,6 +257,22 @@
   #kpreview [contenteditable]:hover{background:rgba(233,220,189,.45);}
   #kpreview [contenteditable]:focus{background:rgba(250,243,223,.95);color:var(--ink);box-shadow:0 0 0 2px #e8dcbd;}
 
+  /* Sections: one multi-select dropdown instead of a row of chips. */
+  .kms{position:relative;}
+  .kms>summary{list-style:none;cursor:pointer;}
+  .kms>summary::-webkit-details-marker{display:none;}
+  .kms-btn{display:inline-flex;align-items:center;min-height:34px;padding:6px 32px 6px 12px;font:500 13px var(--sans);color:var(--ink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231F1E1A' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--line-strong);border-radius:10px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .kms[open] .kms-btn{border-color:var(--ink);}
+  .kms-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:30;min-width:240px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(20,20,19,.16);padding:6px;}
+  .kms-acts{display:flex;gap:4px;padding:4px 4px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;}
+  .kms-acts button{font:500 12px var(--sans);color:var(--olive);background:none;border:none;padding:4px 8px;border-radius:999px;cursor:pointer;}
+  .kms-acts button:hover{background:var(--soft);}
+  .kms-list{max-height:320px;overflow:auto;}
+  .kms-opt{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:13.5px;cursor:pointer;}
+  .kms-opt:hover{background:var(--soft);}
+  .kms-opt input{width:16px;height:16px;accent-color:var(--ink);margin:0;}
+  @media (max-width:640px){ .kms{flex:1 1 100%;} .kms>summary{justify-content:space-between;} .kms-btn{flex:1;min-height:44px;font-size:16px;max-width:none;} .kms-pop{right:0;} }
+  @media print{ .kms{display:none!important;} }
   /* ---------- Nira Group look (internal.niragroup.id): system sans, light
      headings, sentence-case labels, white cards on canvas, pill buttons, no
      accent bars. Sizes for phone and print follow in the blocks below. ---------- */
@@ -596,8 +612,13 @@
         <option value="30">Last 30 days</option>
       </select></label>
       <label class="dbar-f">Unit <select id="kUnit"></select></label>
-      <span class="dbar-f">Sections</span>
-      <div class="kareas" id="kAreas"></div>
+      <details class="kms" id="kSecDd">
+        <summary class="dbar-f">Sections <span class="kms-btn" id="kSecLbl">…</span></summary>
+        <div class="kms-pop">
+          <div class="kms-acts"><button type="button" data-all="1">Pilih semua</button><button type="button" data-all="0">Kosongkan</button></div>
+          <div class="kms-list" id="kAreas"></div>
+        </div>
+      </details>
       <button type="button" class="refresh kexp" id="kPrint">Print for Owner</button>
       <button type="button" class="print kexp" id="kCk" title="Isi Highlights / Lowlights / Next Steps dari checklist lapangan (Hub) untuk minggu ini">Isi dari checklist</button>
       <button type="button" class="refresh kexp ksend" id="kSend" title="Satu unit: catatan Bahasa Indonesia dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive">Send ✦</button>
@@ -1730,9 +1751,16 @@
     loadKPhotos(kd, KRANGE);   // no-op when this date+range is already loaded
 
     const sec = ksecInit();
-    $("kAreas").innerHTML = [{id:"SCURVE", title:"S-curve"}, ...KAREAS].map(a=>
-      `<label class="kchip${sec.has(a.id)?" on":""}"><input type="checkbox" value="${esc(a.id)}"${sec.has(a.id)?" checked":""}>${esc(a.title)}</label>`
+    const secAll = [{id:"SCURVE", title:"S-curve"}, ...KAREAS];
+    $("kAreas").innerHTML = secAll.map(a=>
+      `<label class="kms-opt"><input type="checkbox" value="${esc(a.id)}"${sec.has(a.id)?" checked":""}><span>${esc(a.title)}</span></label>`
     ).join("");
+    // One dropdown instead of a row of chips: the button names what is on.
+    const secOn = secAll.filter(a=>sec.has(a.id));
+    $("kSecLbl").textContent = !secOn.length ? "Tidak ada"
+      : secOn.length===secAll.length ? `Semua · ${secAll.length}`
+      : secOn.length<=2 ? secOn.map(a=>a.title).join(", ")
+      : `${secOn.slice(0,2).map(a=>a.title).join(", ")} +${secOn.length-2}`;
     const areasOn = KAREAS.filter(a=>sec.has(a.id));
 
     const chosen = KUNIT==="ALL" ? units : units.filter(u=>u.id===KUNIT);
@@ -1780,6 +1808,14 @@
     try{ localStorage.setItem("klienRange", String(KRANGE)); }catch{}
     renderKlien();   // kicks off the range fetch for the new period
   });
+  $("kSecDd").addEventListener("click", e=>{
+    const b=e.target.closest("[data-all]"); if(!b || !KSEC) return;
+    KSEC.clear();
+    if(b.dataset.all==="1") ["SCURVE", ...KAREAS.map(a=>a.id)].forEach(id=>KSEC.add(id));
+    ksecSave(); renderKlien();
+  });
+  // Click outside closes the Sections dropdown.
+  document.addEventListener("click", e=>{ const d=$("kSecDd"); if(d && d.open && !d.contains(e.target)) d.open=false; });
   $("kAreas").addEventListener("change", e=>{
     const cb=e.target; if(!cb || cb.tagName!=="INPUT" || !KSEC) return;
     cb.checked ? KSEC.add(cb.value) : KSEC.delete(cb.value);
