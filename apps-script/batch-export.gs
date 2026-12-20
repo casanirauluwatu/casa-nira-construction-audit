@@ -67,7 +67,7 @@ var PHOTO_WIDTH_PX = 800; // thumbnail size fetched from Drive (HEIC → JPEG)
 // Raw-PDF bytes that still fit through the dashboard's serverless proxy
 // (Vercel caps a response ~4.5 MB; base64 adds a third on top).
 var MAX_INLINE_PDF = 3200000;
-var SCRIPT_VERSION = 'v5-simpan';
+var SCRIPT_VERSION = 'v6-rekap';
 
 // Palette — same inks as the dashboard, so the PDFs read as the same report.
 var C_GOLD = '#a9822f', C_OLIVE = '#6f7043', C_INK = '#2b2620',
@@ -97,6 +97,7 @@ function doPost(e) {
   try {
     if (body.action === 'unit') return out_(renderUnit_(body));
     if (body.action === 'simpan') return out_(simpan_(body));
+    if (body.action === 'rekap') return out_(rekap_(body));
     return out_({ ok: false, error: 'unknown action "' + body.action + '"' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err), unit: body.unit || null,
@@ -204,6 +205,54 @@ function simpan_(b) {
   var file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
   return { ok: true, unit: unit, name: name, bytes: bytes.length, replaced: replaced,
     id: file.getId(), url: file.getUrl(), folderUrl: folder.getUrl() };
+}
+
+/* ==================== WhatsApp Dumping → Rekap ==================== */
+
+// Site photos from the WhatsApp group "Dumping Foto Casa Nira", sent by
+// otomasi-ringkasan/unggah_dumping.py on the office Mac. Each lands where the
+// daily photo feed (daily-labour.gs) reads it:
+//   Rekap/<unit>/<MM YYYY>/<DD MM YYYY>/<WhatsApp Image … .jpeg>
+// with the WhatsApp caption (minus the unit code) as the Drive description,
+// which the Client Report shows as the photo note. Same name in the same day
+// folder = already filed: skipped, so re-runs never duplicate.
+var REKAP_FOLDER_ID = '1x_VL0b99xelLk5ON9jaRR5tbo8S1lhfl';
+
+function subFolder_(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function rekap_(b) {
+  var unit = String(b.unit || '').trim();
+  if (/^[a-d][1-8]$/.test(unit)) unit = unit.toUpperCase();
+  if (!/^([A-D][1-8]|Utilities|Komunal|Infra|Receiption|Amenities)$/.test(unit)) throw new Error('unit must be A1…D1 or an area folder');
+  var m = String(b.tanggal || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw new Error('tanggal must be YYYY-MM-DD');
+  var name = String(b.name || '').replace(/[\\/:*?"<>|]/g, ' ').trim();
+  if (!/^WhatsApp (Image|Video) .+\.(jpe?g|png|mp4|mov)$/i.test(name)) throw new Error('name must be a WhatsApp media name');
+  var mime = String(b.mime || '');
+  if (!/^(image\/(jpeg|png)|video\/(mp4|quicktime))$/.test(mime)) throw new Error('mime not allowed');
+  if (!b.data) throw new Error('data (base64) missing');
+  var rekap = DriveApp.getFolderById(REKAP_FOLDER_ID);
+  var units = rekap.getFoldersByName(unit);
+  if (!units.hasNext()) throw new Error('no Rekap folder for ' + unit);
+  var day = subFolder_(subFolder_(units.next(), m[2] + ' ' + m[1]), m[3] + ' ' + m[2] + ' ' + m[1]);
+  var desc = String(b.desc || '').slice(0, 500);
+  var old = day.getFilesByName(name);
+  while (old.hasNext()) {
+    var f0 = old.next();
+    if (f0.isTrashed()) continue;
+    if (desc && !f0.getDescription()) f0.setDescription(desc);
+    return { ok: true, skipped: true, unit: unit, name: name, id: f0.getId() };
+  }
+  var bytes = Utilities.base64Decode(String(b.data));
+  var file = day.createFile(Utilities.newBlob(bytes, mime, name));
+  if (desc) file.setDescription(desc);
+  // Same as the photos already in Rekap: viewable by link, so the report's
+  // Drive thumbnails load without sign-in.
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+  return { ok: true, unit: unit, name: name, bytes: bytes.length, id: file.getId(), url: file.getUrl() };
 }
 
 /* ==================== one unit → one PDF ==================== */
