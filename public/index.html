@@ -1708,7 +1708,7 @@
     if(TAB!=="klien") return;
     const kn=$("knote"), rep=$("kreport");
     if(!DAILY){
-      kn.className="note"; kn.textContent="Loading daily data…"; rep.innerHTML="";
+      kn.hidden=false; kn.className="note"; kn.textContent="Loading daily data…"; rep.innerHTML="";
       return;
     }
     const d=DAILY, kd=KDATE||d.date, rd=new Date(kd+"T00:00:00");
@@ -1741,18 +1741,13 @@
     $("kHint").textContent = `${chosen.length} unit${chosen.length===1?"":"s"}${areasOn.length?` + ${areasOn.length} area${areasOn.length===1?"":"s"}`:""} · ${totF} photo${totF===1?"":"s"}`;
     SUBH.klien = `${KUNIT==="ALL"?"All units":"Unit "+KUNIT} · ${fmtEN(rd)}`;
     applyHead();
-    kn.className="note";
+    kn.className="note"; kn.hidden=true; kn.textContent="";
     if(!KSENDING){
       $("kSend").disabled = false;
       $("kSend").textContent = KUNIT==="ALL" ? "Send semua ✦" : "Send ✦";
     }
     $("kSend").title = KUNIT==="ALL" ? "Semua unit yang sudah diisi: Claude merapikan & menerjemahkan, lalu satu PDF per unit ke Drive" : "Catatan Bahasa Indonesia unit ini dirapikan & diterjemahkan Claude, dicek di preview, lalu disimpan sebagai PDF di Drive";
     try{ $("kDirect").checked = localStorage.getItem("klienDirect")==="1"; }catch{}
-    kn.innerHTML = `<strong>Send ✦</strong>: klik ✕ untuk membuang foto duplikat / tidak jelas, tulis deskripsi foto + Highlights / Lowlights / Next Steps per unit dalam Bahasa Indonesia, lalu Send. Pilih <em>All units</em> untuk mengisi semua unit sekaligus (unit yang belum diisi dilewati). Claude merapikan, menerjemahkan & memberi kotak penanda; cek di preview lalu Simpan ke Drive, atau centang <strong>Langsung simpan</strong> untuk melewati preview.<br>`
-      + `Compact owner report — pick a unit, then <strong>Print for Owner</strong> (choose “Save as PDF” in the print dialog to send it). `
-      + `Toggle the Amenities, Furniture &amp; Communal sections off for an owner they do not apply to — furniture differs between units. `
-      + `Photo descriptions, Highlights &amp; Next Week Focus are click-to-edit; entries are saved on this device. `
-      + `<strong>Batch Export ZIP</strong> downloads one PDF per unit as a single ZIP — the exact “Print for Owner” layout minus the S-curve, plus the Amenities, Furniture P1 &amp; Communal sections, always the last 7 days ending on the date picked above; Highlights &amp; Lowlights come from the batch sheet row covering that date.`;
 
     const am={}; if(AUDIT) for(const r of (AUDIT.rows||[])) if(r.ok) am[r.unit]=r;
     const caps=kcaps(kd);
