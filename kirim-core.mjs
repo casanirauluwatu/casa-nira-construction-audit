@@ -134,15 +134,22 @@ export async function rapikan(body) {
   if (!key) return { status: 500, data: { ok: false, error: "ANTHROPIC_API_KEY is not set on the server." } };
 
   // Photos travel with their notes, one image block after each id line.
+  // Many photos in one answer overran max_tokens (38 photos cut the JSON
+  // short), so they go in groups of PER_CALL, all at once: the first call
+  // also carries Highlights / Lowlights / Next Steps, the rest only photos.
   const imgs = await Promise.all(photos.map((p) => thumb(p.id)));
-  const content = [{ type: "text", text: "Notes for this week's report, as JSON (photo images follow, each after its id):\n" + JSON.stringify(input, null, 1) }];
-  photos.forEach((p, i) => {
-    content.push({ type: "text", text: `Photo id ${p.id}${imgs[i] ? "" : " (image unavailable: give tag \"\" and zeros)"} · note: ${p.note || "(none)"}` });
-    if (imgs[i]) content.push(imgs[i]);
-  });
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 52000);
-  try {
+  const PER_CALL = 10;
+  const groups = [];
+  for (let i = 0; i < Math.max(photos.length, 1); i += PER_CALL) groups.push(i);
+  const call = async (start, i) => {
+    const ph = photos.slice(start, start + PER_CALL);
+    const inp = i === 0 ? { ...input, photos: ph } : { ...input, highlights: [], lowlights: [], next_steps: [], photos: ph };
+    const content = [{ type: "text", text: "Notes for this week's report, as JSON (photo images follow, each after its id):\n" + JSON.stringify(inp, null, 1) }];
+    ph.forEach((p, k) => {
+      const img = imgs[start + k];
+      content.push({ type: "text", text: `Photo id ${p.id}${img ? "" : " (image unavailable: give tag \"\" and zeros)"} · note: ${p.note || "(none)"}` });
+      if (img) content.push(img);
+    });
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       signal: ctl.signal,
@@ -153,20 +160,30 @@ export async function rapikan(body) {
       },
       body: JSON.stringify({
         model: MODEL(),
-        max_tokens: 4000,
+        max_tokens: 8000,
         system: SYSTEM,
         messages: [{ role: "user", content }],
         output_config: { format: { type: "json_schema", schema: SCHEMA } },
       }),
     });
     const j = await res.json().catch(() => null);
-    if (!res.ok) {
-      const msg = (j && j.error && j.error.message) || "HTTP " + res.status;
-      return { status: 502, data: { ok: false, error: "Claude API: " + msg } };
-    }
+    if (!res.ok) throw new Error("Claude API: " + ((j && j.error && j.error.message) || "HTTP " + res.status));
+    if (j && j.stop_reason === "max_tokens") throw new Error("Claude's answer was cut off (too long). Drop a few photos with ✕ and send again.");
     const text = ((j && j.content) || []).filter((c) => c.type === "text").map((c) => c.text).join("");
-    let result;
-    try { result = JSON.parse(text); } catch { return { status: 502, data: { ok: false, error: "Claude answered something that is not JSON." } }; }
+    try { return { result: JSON.parse(text), usage: j.usage || null }; }
+    catch { throw new Error("Claude answered something that is not JSON."); }
+  };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 55000);
+  try {
+    let parts;
+    try { parts = await Promise.all(groups.map(call)); }
+    catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      return { status: 502, data: { ok: false, error: String((e && e.message) || e) } };
+    }
+    const result = { ...parts[0].result, photos: parts.flatMap((x) => x.result.photos || []) };
+    const usage = parts.reduce((u, x) => ({ input_tokens: u.input_tokens + ((x.usage && x.usage.input_tokens) || 0), output_tokens: u.output_tokens + ((x.usage && x.usage.output_tokens) || 0) }), { input_tokens: 0, output_tokens: 0 });
     // Keep the photo order and ids the page sent, whatever came back.
     const byId = new Map((result.photos || []).map((p) => [p.id, p]));
     result.photos = photos.map((p) => byId.get(p.id) || { id: p.id, label: "Site Progress", caption: "", tag: "" });
@@ -180,7 +197,7 @@ export async function rapikan(body) {
     const strip = (s) => String(s || "").replace(/\s[-–—]\s/g, " · ").replace(/[–—]/g, " ");
     for (const k of ["highlights", "lowlights", "next_steps"]) result[k] = (result[k] || []).map(strip);
     for (const p of result.photos) { p.label = strip(p.label); p.caption = strip(p.caption); if (p.box) p.box.tag = strip(p.box.tag); }
-    return { status: 200, data: { ok: true, model: MODEL(), usage: j.usage || null, result } };
+    return { status: 200, data: { ok: true, model: MODEL(), usage, calls: parts.length, result } };
   } catch (e) {
     const timedOut = e && e.name === "AbortError";
     return { status: 504, data: { ok: false, error: timedOut ? "Claude took too long. Try Send again." : "Claude unreachable: " + (e.message || e) } };
