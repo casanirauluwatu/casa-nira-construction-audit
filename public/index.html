@@ -1691,14 +1691,16 @@
     }));
     if(KP_KEY===key){ KP.loading=false; renderKlien(); }
   }
-  // Oldest first, so a unit's photos read as the week's story.
+  // Newest first: the latest photos lead, the oldest come last. Within a day
+  // the WhatsApp file name ("… at HH.MM.SS") puts later shots first.
   // Photo description: what was typed here (even an emptied box), else the
   // Drive file description from the feed.
   function kNote(s, caps){ return caps["p:"+s.id] != null ? caps["p:"+s.id] : String(s.desc||"").trim(); }
   function kShots(id){
     if(!KP) return [];
     const arr = KP.map[id] || KP.map[KP.alias[id]] || [];
-    return [...arr].sort((a,b)=>a.day<b.day?-1:a.day>b.day?1:0);
+    const k=(s)=>(s.day||"")+" "+(String(s.name||"").match(/\d{2}\.\d{2}\.\d{2}(?: \(\d+\))?/)||[""])[0];
+    return [...arr].sort((a,b)=>{ const x=k(a), y=k(b); return x<y?1:x>y?-1:0; });
   }
   const dayChip = (iso)=>{ const d=new Date(iso+"T00:00:00"); return `${d.getDate()} ${MON3[d.getMonth()]}`; };
   function kareaSec(a){
