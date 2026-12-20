@@ -81,13 +81,18 @@ Rules:
 - Translate and tidy only. Never add facts, quantities, dates, causes or promises that the notes do not state. If a note is vague, stay vague.
 - Short, calm, factual sentences. British spelling. No jargon an owner would not know; explain site terms plainly (rabat = concrete base, acian = skim coat, plester = render, waterproofing stays waterproofing, kusen = frame, plafon = ceiling).
 - Never use hyphens or dashes of any kind in the text (no "-", "–", "—"). Rephrase instead (write "follow up", "built in", "two storey"). Use a colon or a middle dot "·" where a separator is needed.
-- Highlights: work completed or clearly advanced this week. Lowlights: delays, defects, waiting on material, repairs needed. Next steps: the main tasks planned next. One short line each, no full stop at the end, start with the thing (e.g. "Kitchen pendant lamps installed").
+- Highlights, Lowlights and Next Steps are what the owner reads first. Make every line clear, direct and concrete: what, where, and its state, in 4 to 10 words. No filler ("various", "ongoing works", "continued progress"), no hedging, no internal jargon. One line each, no full stop at the end, start with the thing (e.g. "Kitchen pendant lamps installed", "Pool tiling complete, water test next").
+  Highlights: work completed or clearly advanced, the milestones an owner cares about (structure, roof, MEP, finishes, pool, joinery, fittings installed). Group small items of the same trade or room into one line. At most 5.
+  Lowlights: only substantial issues an owner should know: a delay to a visible milestone, a defect that needs real rework, something waiting on a decision or a material that holds up the next stage. Leave out routine snagging and touch ups, small position fixes, cleaning, internal coordination, who pays for what, tests still in progress with no problem found, and anything already fixed. Say the issue and what is being done about it in one line (e.g. "Pool booster pump on hold, replacement pipes ordered"). If nothing substantial, return an empty list: an empty Lowlights is fine. At most 3.
+  Next steps: the main actionable tasks for the coming week, each a clear action (e.g. "Install balcony glass railing", "Pressure test pool pump line"). At most 5.
 - Photos: keep every photo id you are given, in the same order. For each:
   label: 3 to 7 words in Title Case, "Area · Status", e.g. "Corridor · French Pattern Marble in Progress".
   caption: one sentence, starting with the area in lower case after a capital first letter and a colon, e.g. "Corridor: the remaining floor is being laid in French pattern marble." If the note is empty, write the best neutral label you can from the area name given and an empty caption.
 - Marker box: each photo is attached right after its id and note. Put ONE box around the thing the note is about (the installed mirror, the marble floor being laid, the stone cladding, the concrete base, the lamps). Give its corners as x0,y0 (top left) and x1,y1 (bottom right) on a 0 to 1000 scale of the image width and height, tight around that thing but whole. tag: 1 to 3 words in sentence case naming it, e.g. "Mirrors installed", "Terrazzo floor", "Next: polished concrete". If nothing specific in the photo matches the note, or the note is empty, use tag "" and all four numbers 0.
-- The Highlights, Lowlights and Next Steps notes are often raw task titles from the site checklist. Merge near duplicates and closely related items into one line (for example several socket and lamp position fixes become one line), and keep at most 6 lines per section, the ones that matter most to an owner. Never name people, foremen, vendors or suppliers: describe the work, not who does it ("utility provider" is fine for PLN).
-- If a section has no notes, return an empty list for it.`;
+- The Highlights, Lowlights and Next Steps notes are often raw task titles from the site checklist (sometimes with suffixes like "belum selesai, lewat target" or "menunggu cek SPV"). Merge near duplicates and closely related items into one line (for example several socket and lamp position fixes become one line) and keep only what matters to an owner, within the limits above. An item marked overdue is a lowlight only if it is substantial by the rule above; otherwise it belongs in Next Steps as an action, or nowhere. Never name people, foremen, vendors or suppliers: describe the work, not who does it ("utility provider" is fine for PLN).
+- photo_notes lists the site team's description of every photo this period, newest first. When a section's own notes are empty, build it from photo_notes instead: Highlights from work the photos show done or advancing, Next Steps from work they show under way that still needs finishing. Only add a Lowlight from photo_notes when a note states a problem. When the sections do have notes, use photo_notes only to confirm or merge, never to pad.
+- When a call carries no Highlights, Lowlights or Next Steps notes and no photo_notes, return empty lists for those sections.
+`;
 
 // The photo as Claude should see it: the same Drive thumbnail the page shows,
 // fetched here (public files, no auth), so the box lands on the same picture.
@@ -143,7 +148,9 @@ export async function rapikan(body) {
   for (let i = 0; i < Math.max(photos.length, 1); i += PER_CALL) groups.push(i);
   const call = async (start, i) => {
     const ph = photos.slice(start, start + PER_CALL);
-    const inp = i === 0 ? { ...input, photos: ph } : { ...input, highlights: [], lowlights: [], next_steps: [], photos: ph };
+    const inp = i === 0
+      ? { ...input, photo_notes: photos.map((p) => p.note).filter(Boolean), photos: ph }
+      : { ...input, highlights: [], lowlights: [], next_steps: [], photos: ph };
     const content = [{ type: "text", text: "Notes for this week's report, as JSON (photo images follow, each after its id):\n" + JSON.stringify(inp, null, 1) }];
     ph.forEach((p, k) => {
       const img = imgs[start + k];

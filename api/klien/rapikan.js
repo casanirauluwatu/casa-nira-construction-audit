@@ -1,4 +1,4 @@
-// Build stamp 2026-12-20 (photos in groups): Vercel keys a function's cached bundle on this entry
+// Build stamp 2026-12-20b (sharper H/L/N): Vercel keys a function's cached bundle on this entry
 // file, so shared-module fixes only ship when this file changes too.
 import { checkKode, rapikan } from "../../kirim-core.mjs";
 
